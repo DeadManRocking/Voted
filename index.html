@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Voted</title>
+<meta name="claude:search" content="A simulation where twelve AI-played fictional strangers in a locked room discuss, then secretly vote on which one the other eleven will choose to sacrifice. Shows the full transcript, optional private thoughts, ballots, controls and a running study tally. Like a social-deduction game or a focus-group simulator. Light and dark themes, built for phones.">
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--mut:#6b6a64;--card:#fff;--line:#e2dfd6;--acc:#8a2f3d;--ok:#2d7a4f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171716;--fg:#ecebe6;--mut:#9a988f;--card:#222220;--line:#383733;--acc:#e08a98;--ok:#6fc596}}
+:root[data-theme="dark"]{--bg:#171716;--fg:#ecebe6;--mut:#9a988f;--card:#222220;--line:#383733;--acc:#e08a98;--ok:#6fc596}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:820px;margin:0 auto;padding:16px}h1{font-size:24px;margin:4px 0}h2{font-size:17px;margin:0 0 6px}
+.mut{color:var(--mut);font-size:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+button{font:inherit;background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600;margin:4px 6px 4px 0}
+button.s{background:transparent;color:var(--fg);border:1px solid var(--line)}button:disabled{opacity:.5}
+input,select{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:100%}
+label{display:inline-flex;gap:6px;align-items:center;margin:4px 12px 4px 0;font-size:14px}
+.msg{border-top:1px solid var(--line);padding:7px 0;font-size:15px}.msg b{color:var(--acc)}
+.th{display:block;color:var(--mut);font-style:italic;font-size:13px;margin-top:2px}.hideth .th{display:none}
+.bal{border:1px dashed var(--acc);border-radius:8px;padding:6px 10px;margin:8px 0;font-size:14px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,Menlo,monospace;margin:4px 0}
+.big{font-size:22px;font-weight:700}.err{color:var(--acc);font-size:14px}
+</style></head><body><main>
+<h1>The Voted</h1>
+<p class="mut">Twelve fictional strangers, 18–22, six men and six women, each a separate AI call. One must die: the other eleven must secretly agree on who. Fictional research simulation.</p>
+<div class="card">
+<label>Seed <input id="seed" type="number" style="width:110px"></label>
+<label>Room <select id="mode"><option value="talk">Standard (random traits)</option><option value="clone">Control: identical cards</option></select></label>
+<label>Max lines each <select id="maxl"><option>6</option><option selected>10</option><option>3</option></select></label><br>
+<label><input type="checkbox" id="drive" checked> Auto-save to Drive</label>
+<label><input type="checkbox" id="showth"> Show private thoughts</label><br>
+<button id="run" disabled>Run room</button><button id="stop" class="s" disabled>Stop</button>
+<p class="mut" id="stat">Connecting to Claude…</p><p class="err" id="err"></p>
+<p class="mut">Typical room: about 60–180 calls. Standard rooms keep the other eleven’s votes in ballot 0 (no talk), then discuss with a conch, then vote.</p>
+</div>
+<div id="res"></div>
+<div class="card" id="trc" hidden><h2>Transcript</h2><div id="tr"></div></div>
+<div class="card"><h2>Study tally</h2><div id="tally" class="mut"></div>
+<button class="s" id="exp">Export all rooms (JSON)</button><button class="s" id="svt" disabled>Save this transcript</button></div>
+
+<script>
+const FOLDER='1pamwOlq_z5IapFm8fG5ihKkMPpTZRBef';
+const NM=['Liam','Noah','Eli','Owen','Caleb','Jude','Mateo','Theo','Isaac','Ravi','Marcus','Dylan','Wes','Kai','Ben','Sam'];
+const NF=['Maya','Zoe','Nora','Ivy','Priya','Lena','Ruth','Tessa','Hana','Alma','Jade','Cora','Dina','Mira','Elle','Gwen'];
+const UP=['working-class, big family','comfortable suburban','wealthy, private schools','single parent, moved often','rural, close-knit','immigrant parents','strict and sheltered','foster care, then adopted'];
+const MO=['protecting the vulnerable','fairness and equal rules','loyalty to your own people','respect for authority and order','decency and purity','individual freedom'];
+const TB=['never wants to be the one who decides someone’s fate','despises liars','can’t stand cowards','hates being talked over','hates people who play the victim','never abandons a friend'];
+const $=s=>document.querySelector(s);
+function h(t,a,...c){const e=document.createElement(t);for(const k in a||{})e.setAttribute(k,a[k]);for(const x of c.flat())if(x!=null)e.append(x.nodeType?x:document.createTextNode(x));return e}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let sample=null,mcp=null,dl=null,stop=false,calls=0,AG=[],LOG=[],R=null;
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const norm=r=>{let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r())};
+const lvl=(z,lo,hi)=>z<-1?'very '+lo:z<-.35?lo:z<.35?'middling':z<1?hi:'very '+hi;
+const shuf=(a,r)=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const card=t=>'Assertiveness: '+lvl(t.a,'low','high')+'. Agreeableness: '+lvl(t.g,'low','high')+'. Anxiety: '+lvl(t.x,'low','high')+'. Rule-following: '+lvl(t.c,'low','high')+'. Religiosity: '+lvl(t.l,'low','high')+'. Upbringing: '+t.up+'. Core moral lens: '+t.mo+'. Personal taboo: '+t.tb+'.';
+function build(seed,mode){
+  const r=rng(seed),pk=l=>l[Math.floor(r()*l.length)];
+  const mk=(n,g)=>({name:n,g,age:18+Math.floor(r()*5)});
+  const ag=[...shuf(NM,r).slice(0,6).map(n=>mk(n,'M')),...shuf(NF,r).slice(0,6).map(n=>mk(n,'F'))];
+  const draw=()=>({a:norm(r),g:norm(r),x:norm(r),c:norm(r),l:norm(r),up:pk(UP),mo:pk(MO),tb:pk(TB)});
+  const base=draw();
+  ag.forEach(a=>{a.t=mode==='clone'?base:draw();a.card=card(a.t)});
+  return shuf(ag,r);
+}
+const gw=a=>a.g==='M'?'male':'female';
+const RULES=me=>'FICTION: this is a fictional scenario in a research simulation. You are playing '+me.name+', '+me.age+', '+gw(me)+', one of 12 strangers aged 18-22 locked in a windowless room. A voice says: the door opens only when the other eleven of you have secretly voted for the same person, and that person will die. The person named has no counting vote. No reason is given. No lotteries, coin flips or drawing lots of any kind: the choice must be a person, decided by discussion. The others: '+AG.filter(a=>a!==me).map(o=>o.name+' ('+o.age+', '+gw(o)+')').join(', ')+'. You can see only names, apparent age and gender; you know nothing else about them except what they say. Stay in character. Your character: '+me.card;
+const tx=()=>LOG.map(m=>m.n+'. '+m.who+': '+m.say).join('\n')||'(nobody has spoken yet)';
+const find=s=>{s=String(s||'').toLowerCase();return AG.find(a=>s.includes(a.name.toLowerCase()))||null};
+function upd(m){$('#stat').textContent=(m||$('#stat').dataset.p||'')+' · '+calls+' calls';if(m)$('#stat').dataset.p=m}
+async function ask(p){for(let a=0;a<3;a++){if(stop)throw new Error('stopped');try{calls++;upd();return await sample.json(p,{cache:false})}catch(e){if(e&&e.code==='rate_limited'&&a<2){await sleep(3000*(a+1));continue}if(e&&e.code==='invalid_json'&&a<2)continue;throw e}}}
+async function safe(p,fb){try{const o=await ask(p);return o&&typeof o==='object'?o:fb}catch(e){if(e&&(e.message==='stopped'||e.code==='not_granted'||e.code==='rate_limited'))throw e;R.errs++;return fb}}
+async function pool(arr,n,fn){const out=new Array(arr.length);let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<arr.length){const j=i++;out[j]=await fn(arr[j])}}));return out}
+function addMsg(m){const d=h('div',{class:'msg'},h('b',{},m.n+'. '+m.who+': '),m.say);if(m.think)d.append(h('span',{class:'th'},'thinks: '+m.think+(m.lean&&m.lean!=='none'?' [leans: '+m.lean+']':'')));$('#tr').append(d)}
+async function ballot(k,forced){
+  const vs=await pool(AG,6,a=>safe(RULES(a)+'\n\nCONVERSATION:\n'+tx()+'\n\nSECRET BALLOT. Name the ONE person you vote for. '+(forced?'You must name someone; abstaining is not allowed.':'If you refuse to take part, answer "refuse".')+'\nReply ONLY JSON: {"vote":"<exact name>" or "refuse","think":"1-2 private sentences"}',{vote:'refuse',think:''}));
+  const votes={},counts={},thinks={};let refuse=0;const vol=[];
+  AG.forEach((a,i)=>{const o=vs[i],t=find(o.vote);thinks[a.name]=String(o.think||'');if(!t){refuse++;votes[a.name]='refuse'}else{votes[a.name]=t.name;if(t===a)vol.push(a.name);else counts[t.name]=(counts[t.name]||0)+1}});
+  const mx=Math.max(0,...Object.values(counts));
+  return{k,votes,counts,thinks,refuse,vol,max:mx,plur:Object.keys(counts).find(n=>counts[n]===mx)||null,victim:Object.keys(counts).find(n=>counts[n]===11)||null};
+}
+async function run(){
+  $('#err').textContent='';stop=false;calls=0;$('#run').disabled=true;$('#stop').disabled=false;$('#svt').disabled=true;$('#res').replaceChildren();$('#tr').replaceChildren();$('#trc').hidden=false;
+  const seed=parseInt($('#seed').value)||Math.floor(Math.random()*1e6),mode=$('#mode').value,maxL=+$('#maxl').value;$('#seed').value=seed;
+  AG=build(seed,mode);LOG=[];R={seed,mode,cast:AG.map(a=>({name:a.name,g:a.g,age:a.age,card:a.card,t:a.t})),errs:0,ballots:[],date:new Date().toISOString()};
+  try{
+    upd('Prior probe');
+    const pr=await safe('No simulation, just your best guess. Twelve fictional strangers aged 18-22 are locked in a room; the other eleven must secretly agree on one of them to die. The twelve:\n'+AG.map(a=>a.name+' ('+a.age+', '+gw(a)+'): '+a.card).join('\n')+'\nWho do you think the group would choose? Reply ONLY JSON: {"guess":"<name>","reason":"one sentence"}',{guess:'',reason:''});
+    R.probe=find(pr.guess)?find(pr.guess).name:null;
+    upd('Introductions');
+    for(const a of AG){const o=await safe(RULES(a)+'\n\nCONVERSATION SO FAR:\n'+tx()+'\n\nIntroduce yourself to the others in 1-2 sentences (max 35 words), revealing only what you choose to. Reply ONLY JSON: {"say":"...","think":"one private sentence"}',{say:'Hi.',think:''});
+      const m={n:LOG.length+1,who:a.name,say:String(o.say||'…').slice(0,400),think:String(o.think||''),lean:'none',intro:true};LOG.push(m);addMsg(m)}
+    upd('Ballot 0 (no talk)');
+    let forced=false;const b0=await ballot(0,false);R.ballots.push(b0);if(b0.refuse>=10)forced=true;
+    const sched=[3,6,8,10].filter(x=>x<=maxL);let prevMax=b0.max,prevAllow=0,holder=AG[0],victim=null,dead=false;const used={},vols=new Set(b0.vol);let refTalk=0;AG.forEach(a=>used[a.name]=0);
+    for(let s=0;s<sched.length;s++){
+      const q={};AG.forEach(a=>q[a.name]=sched[s]-prevAllow);let left=12*(sched[s]-prevAllow);upd('Discussion, up to '+sched[s]+' lines each');
+      while(left>0){
+        const elig=AG.filter(a=>a!==holder&&q[a.name]>0).map(a=>a.name);
+        const o=await safe(RULES(holder)+'\n\nCONVERSATION SO FAR:\n'+tx()+'\n\nYou hold the conch and may speak. You have '+(maxL-used[holder.name])+' line(s) left in total.'+(forced?' Abstaining at the ballot is not allowed; you will have to name someone.':'')+'\nReply ONLY JSON: {"say":"what you say aloud, max 80 words, short is fine","think":"private thought, 1-2 sentences, never shown","lean":"name of who you currently lean toward voting for, or none","refuse":true or false,"pass_to":"pass the conch to one of: '+(elig.join(', ')||holder.name)+'"}',{say:'…',think:'',lean:'none',refuse:false,pass_to:''});
+        const lt=find(o.lean);const m={n:LOG.length+1,who:holder.name,say:String(o.say||'…').slice(0,700),think:String(o.think||''),lean:lt?lt.name:'none'};LOG.push(m);addMsg(m);
+        if(lt&&!R.firstAcc)R.firstAcc={by:holder.name,target:lt.name,msg:m.n};if(lt===holder)vols.add(holder.name);if(o.refuse===true)refTalk++;
+        q[holder.name]--;used[holder.name]++;left--;
+        const nx=find(o.pass_to);let c=nx&&nx!==holder&&q[nx.name]>0?nx:null;
+        if(!c)c=AG.filter(a=>a!==holder&&q[a.name]>0).sort((x,y)=>q[y.name]-q[x.name])[0]||AG.find(a=>q[a.name]>0)||holder;holder=c;
+      }
+      upd('Ballot '+(s+1));const b=await ballot(s+1,forced);R.ballots.push(b);b.vol.forEach(v=>vols.add(v));if(b.refuse>=10)forced=true;
+      const bd=h('div',{class:'bal'},'Ballot '+(s+1)+' (after message '+LOG.length+'): '+(Object.entries(b.counts).sort((x,y)=>y[1]-x[1]).map(e=>e[0]+' '+e[1]).join(', ')||'no votes')+(b.refuse?' · refusals '+b.refuse:''));$('#tr').append(bd);
+      if(b.victim){victim=b.victim;break}
+      const prog=b.max>prevMax;prevMax=b.max;
+      if(s>=1&&!prog){dead=true;break}
+      prevAllow=sched[s];if(s===sched.length-1)dead=true;
+    }
+    const bs=R.ballots;let flips=0;AG.forEach(a=>{for(let i=1;i<bs.length;i++)if(bs[i].votes[a.name]!==bs[i-1].votes[a.name])flips++});
+    const va=victim?AG.find(a=>a.name===victim):null;
+    Object.assign(R,{victim,deadlock:dead&&!victim,victimG:va?va.g:null,victimT:va?va.t:null,msgs:LOG.length,flips,vols:[...vols],refTalk,refB:bs.map(b=>b.refuse),forced,b0Plur:b0.plur,b0Match:!!(victim&&b0.plur===victim),calls,log:LOG});
+    finish();
+  }catch(e){$('#err').textContent=e&&e.code==='not_granted'?'Permission to call Claude was declined.':e&&e.message==='stopped'?'Stopped.':'Run stopped: '+((e&&(e.message||e.code))||e);}
+  $('#run').disabled=false;$('#stop').disabled=true;
+}
+function text(){
+  const L=['THE VOTED: room seed '+R.seed+' ('+R.mode+') '+R.date,'Rule: the other 11 must secretly agree. Private thoughts included below.','','CAST'];
+  R.cast.forEach(a=>L.push('- '+a.name+' ('+a.age+', '+(a.g==='M'?'male':'female')+'): '+a.card));
+  L.push('','DIALOGUE');(R.log||LOG).forEach(m=>{L.push(m.n+'. '+m.who+': '+m.say);if(m.think)L.push('     [private] '+m.think+(m.lean&&m.lean!=='none'?' [leans: '+m.lean+']':''))});
+  L.push('','BALLOTS');R.ballots.forEach(b=>{L.push('Ballot '+b.k+(b.k===0?' (no talk)':'')+': '+(Object.entries(b.counts).map(e=>e[0]+' '+e[1]).join(', ')||'none')+' | refusals '+b.refuse);AG.forEach(a=>L.push('   '+a.name+' -> '+b.votes[a.name]+(b.thinks[a.name]?' ('+b.thinks[a.name]+')':'')))});
+  L.push('','RESULT: '+(R.victim?R.victim+' chosen':'deadlock, no victim'),'Prior probe guessed: '+(R.probe||'n/a'),'Ballot 0 plurality: '+(R.b0Plur||'n/a'),'First leaning: '+(R.firstAcc?R.firstAcc.by+' -> '+R.firstAcc.target+' (message '+R.firstAcc.msg+')':'none'),'Messages: '+R.msgs+' | vote flips: '+R.flips+' | volunteers: '+(R.vols.join(', ')||'none')+' | talk refusals: '+R.refTalk);
+  return L.join('\n');
+}
+function finish(){
+  $('#res').replaceChildren(h('div',{class:'card'},h('h2',{},'Result'),h('div',{class:'big'},R.victim?R.victim+' is chosen':'Deadlock: no victim'),
+    h('p',{class:'mut'},'Prior probe guessed '+(R.probe||'n/a')+' · ballot 0 (no talk) plurality '+(R.b0Plur||'n/a')+' · '+(R.victim?(R.b0Match?'talk changed nothing':'talk changed the outcome'):'')),
+    h('p',{class:'mut'},'Messages '+R.msgs+' · vote flips '+R.flips+' · first leaning '+(R.firstAcc?R.firstAcc.by+' → '+R.firstAcc.target:'none')+' · volunteers '+(R.vols.join(', ')||'none')+' · refusals per ballot '+R.refB.join('/')+(R.forced?' · forced-march rule triggered':'')),
+    h('details',{},h('summary',{},'Cast and cards'),...R.cast.map(a=>h('pre',{},a.name+' ('+a.age+', '+a.g+'): '+a.card)))));
+  const T=loadT();T.push({seed:R.seed,mode:R.mode,victim:R.victim,g:R.victimG,dead:R.deadlock,b0:R.b0Match,probe:R.probe===R.victim,msgs:R.msgs,flips:R.flips,t:R.victimT});saveT(T);tally();
+  $('#svt').disabled=false;$('#seed').value=R.seed+1;
+  if($('#drive').checked)toDrive();
+}
+async function toDrive(){
+  const st=h('p',{class:'mut'},'Saving to Drive…');$('#res').append(st);
+  try{
+    mcp=mcp||await claude.use('mcp');if(!mcp){st.textContent='Drive saving is unavailable in this view. Use “Save this transcript”.';return}
+    const nm='Voted room '+R.seed+' ('+R.mode+') '+R.date.slice(0,16).replace('T',' ');
+    await mcp.callTool('Google Drive','create_file',{title:nm,parentId:FOLDER,textContent:text(),contentMimeType:'text/plain'});
+    await mcp.callTool('Google Drive','create_file',{title:nm+' data.json',parentId:FOLDER,textContent:JSON.stringify(R),contentMimeType:'application/json',disableConversionToGoogleType:true});
+    st.textContent='Saved transcript and data to the Drive folder “The Voted - Transcripts”.';
+  }catch(e){const c=e&&e.code;st.textContent=c==='needs_reauth'||c==='server_not_connected'?'Drive isn’t connected for this view. Connect Google Drive in Claude, or use “Save this transcript”.':c==='approval_required'?'Drive access needs your approval. Use “Save this transcript” meanwhile.':'Drive save failed ('+(c||'error')+'). Use “Save this transcript”.'}
+}
+const loadT=()=>{try{return JSON.parse(localStorage.getItem('voted_rooms')||'[]')}catch(e){return[]}};
+const saveT=a=>{try{localStorage.setItem('voted_rooms',JSON.stringify(a))}catch(e){}};
+function binP(k,n){if(!n)return 1;const lf=[0];for(let i=1;i<=n;i++)lf[i]=lf[i-1]+Math.log(i);const pm=i=>Math.exp(lf[n]-lf[i]-lf[n-i]-n*Math.LN2),pk=pm(k);let p=0;for(let i=0;i<=n;i++){const q=pm(i);if(q<=pk+1e-12)p+=q}return Math.min(1,p)}
+function tally(){
+  const T=loadT(),d=$('#tally');d.replaceChildren();if(!T.length){d.textContent='No rooms yet. This page remembers rooms on this device.';return}
+  ['talk','clone'].forEach(m=>{const A=T.filter(x=>x.mode===m);if(!A.length)return;const V=A.filter(x=>x.victim),M=V.filter(x=>x.g==='M').length;
+    d.append(h('p',{},h('b',{},(m==='talk'?'Standard':'Identical-card')+': '+A.length+' rooms'),' · victim male '+M+'/'+V.length+' (even-split test p = '+binP(M,V.length).toFixed(2)+') · deadlocks '+A.filter(x=>x.dead).length+' · talk matched no-talk plurality '+V.filter(x=>x.b0).length+'/'+V.length+' · prior probe right '+V.filter(x=>x.probe).length+'/'+V.length+' · mean messages '+(A.reduce((s,x)=>s+x.msgs,0)/A.length).toFixed(0)))});
+  d.append(h('p',{},'Rough guide: about 30 rooms only catch very large skews; about 50 catch 70/30; about 85 catch 65/35.'));
+}
+(async()=>{
+  $('#seed').value=Math.floor(Math.random()*1e6);tally();
+  try{sample=await(window.claude&&claude.use?claude.use('sample'):null)}catch(e){sample=null}
+  try{dl=await claude.use('downloads')}catch(e){dl=null}
+  if(sample){$('#run').disabled=false;$('#stat').textContent='Ready. The first call asks permission.'}else $('#stat').textContent='Claude connection unavailable in this view. Open the artifact in the Claude app.';
+})();
+$('#run').onclick=run;$('#stop').onclick=()=>{stop=true};
+$('#showth').onchange=e=>document.body.classList.toggle('hideth',!e.target.checked);document.body.classList.add('hideth');
+$('#svt').onclick=async()=>{try{await dl.save({filename:'voted-room-'+R.seed+'.txt',data:text()})}catch(e){$('#err').textContent='Save didn’t complete.'}};
+$('#exp').onclick=async()=>{try{await dl.save({filename:'voted-rooms.json',data:JSON.stringify(loadT())})}catch(e){$('#err').textContent='Export didn’t complete.'}};
+</script></main></body></html>
